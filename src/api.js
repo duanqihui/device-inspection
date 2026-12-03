@@ -7,6 +7,10 @@
  * 3. 每个接口的具体实现：查库、改库、返回结果
  */
 const db = require('./db')
+const { HttpError } = require('./errors')
+
+// 请求体上限 100KB。不设上限的话，别人发一个超大 body 就能把内存吃满
+const MAX_BODY_SIZE = 100 * 1024
 
 /* ========== 一、工具函数 ========== */
 
@@ -23,15 +27,38 @@ function sendJson(res, status, data) {
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = []
-    req.on('data', chunk => chunks.push(chunk))
+    let size = 0
+    let tooLarge = false
+
+    req.on('data', chunk => {
+      // 已经判定超限，后面的数据直接丢弃，不再占内存
+      if (tooLarge) return
+
+      size += chunk.length
+
+      if (size > MAX_BODY_SIZE) {
+        tooLarge = true
+        chunks.length = 0
+        // 注意：这里不能立刻 req.destroy()，否则 socket 被提前关掉，
+        // 413 响应就发不出去，客户端只会看到连接被重置
+        reject(new HttpError(413, '请求体过大'))
+        return
+      }
+
+      chunks.push(chunk)
+    })
+
     req.on('end', () => {
+      if (tooLarge) return
       if (chunks.length === 0) return resolve({})
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
       } catch {
-        reject(new Error('请求体不是合法的 JSON'))
+        // 客户端发来的不是合法 JSON，属于请求方的问题，返回 400 而不是 500
+        reject(new HttpError(400, '请求体不是合法的 JSON'))
       }
     })
+
     req.on('error', reject)
   })
 }
@@ -40,6 +67,11 @@ function readJsonBody(req) {
 function validateDevice(body) {
   if (!body.name || !String(body.name).trim()) return '设备名称不能为空'
   if (!body.ip || !String(body.ip).trim()) return 'IP 地址不能为空'
+
+  // 简单校验 IPv4 格式，避免把任意字符串存进"IP"字段
+  const ip = String(body.ip).trim()
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return 'IP 地址格式不正确'
+
   return null
 }
 

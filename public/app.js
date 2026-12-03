@@ -116,18 +116,27 @@ function renderRecords(records) {
 
 /* ================= 数据加载 ================= */
 
+// 请求序号：用来丢弃过期的响应，防止先发的慢请求覆盖后发的快请求
+let loadSeq = 0
+
 async function loadAll() {
+  const seq = ++loadSeq
+
   const keyword = document.getElementById('keyword').value.trim()
   const status = document.getElementById('status-filter').value
 
   try {
     // 列表和统计互不依赖，同时发请求更快
     const [list, stats] = await Promise.all([api.listDevices(keyword, status), api.stats()])
+
+    // 期间又有新的请求发出去过，这次结果已经过期，直接丢掉
+    if (seq !== loadSeq) return
+
     state.devices = list
     renderDevices(list)
     renderStats(stats)
   } catch (err) {
-    alert('加载失败：' + err.message)
+    if (seq === loadSeq) alert('加载失败：' + err.message)
   }
 }
 
@@ -186,8 +195,12 @@ async function openDetail(id) {
 
 /* ================= 事件绑定 ================= */
 
-// 搜索：输入时实时查询
-document.getElementById('keyword').addEventListener('input', loadAll)
+// 搜索：输入时查询，但加 300ms 防抖，避免每敲一个字就发一次请求
+let searchTimer = null
+document.getElementById('keyword').addEventListener('input', () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(loadAll, 300)
+})
 
 // 状态筛选
 document.getElementById('status-filter').addEventListener('change', loadAll)

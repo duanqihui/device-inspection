@@ -110,10 +110,11 @@ curl -X POST http://localhost:3000/api/devices -H "Content-Type: application/jso
 
 ```
 device-inspection/
-├── server.js              入口：创建 HTTP 服务，分发请求
+├── server.js              入口：创建 HTTP 服务，分发请求，统一错误处理
 ├── src/
 │   ├── api.js             接口层：路由表 + 每个接口的实现
 │   ├── db.js              数据层：建表、初始数据
+│   ├── errors.js          统一的 HttpError 类型，用来指定返回的状态码
 │   └── static.js          静态文件服务：把 public 目录当网站根目录
 ├── public/
 │   ├── index.html         页面结构
@@ -177,6 +178,21 @@ app.js：重新拉取列表，刷新页面
 - 表单校验、弹窗显示隐藏
 
 ---
+
+## 做了哪些防御性处理
+
+这些不是摆设，都是自测时真的踩到坑才补上的：
+
+| 问题 | 处理方式 |
+|---|---|
+| 畸形 `Host` 头会让 `new URL()` 抛错 | 解析放进 try 里，返回 400。**不处理的话整个进程会崩，一条请求就能停服** |
+| 请求体没有上限，超大 body 吃满内存 | 限制 100KB，超出返回 413。注意不能立刻 `req.destroy()`，否则响应发不出去 |
+| 非法 JSON 被当成服务器错误 | 返回 400 而不是 500，属于请求方的问题 |
+| 静态文件路径穿越 | `path.join` 后校验是否还在 `public` 目录内，越界返回 403 |
+| 前端 XSS | 所有动态内容经 `escapeHtml` 转义后才拼进 HTML |
+| SQL 注入 | 全部用 `?` 参数化查询，不拼字符串 |
+| SQLite 外键不生效 | 显式 `PRAGMA foreign_keys = ON`，否则 `ON DELETE CASCADE` 是空话 |
+| 搜索请求竞态 | 用序号丢弃过期响应，加 300ms 防抖 |
 
 ## 面试时可以怎么讲这个项目
 

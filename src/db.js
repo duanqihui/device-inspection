@@ -10,6 +10,9 @@ const { DatabaseSync } = require('node:sqlite')
 const DB_PATH = path.join(__dirname, '..', 'inspection.db')
 const db = new DatabaseSync(DB_PATH)
 
+// SQLite 默认不启用外键约束，ON DELETE CASCADE 不会生效，必须手动打开
+db.exec('PRAGMA foreign_keys = ON')
+
 // 启动时建表。IF NOT EXISTS 保证重复启动不会报错
 db.exec(`
   CREATE TABLE IF NOT EXISTS devices (

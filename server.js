@@ -7,6 +7,7 @@
 const http = require('node:http')
 const { handleApi } = require('./src/api')
 const { serveStatic } = require('./src/static')
+const { HttpError } = require('./src/errors')
 
 const PORT = process.env.PORT || 3000
 
@@ -23,9 +24,17 @@ const server = http.createServer(async (req, res) => {
     return
   }
 
-  const url = new URL(req.url, `http://${req.headers.host}`)
-
   try {
+    // new URL 必须放在 try 里：Host 头是客户端可控的，
+    // 传一个畸形 Host（比如 "exa mple"）会让 URL 解析抛错，
+    // 没被捕获的话整个进程直接崩掉。
+    let url
+    try {
+      url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
+    } catch {
+      throw new HttpError(400, '非法的请求地址')
+    }
+
     // 路径以 /api/ 开头走接口逻辑，否则当成静态文件
     if (url.pathname.startsWith('/api/')) {
       await handleApi(req, res, url)
@@ -33,11 +42,17 @@ const server = http.createServer(async (req, res) => {
       await serveStatic(res, url.pathname)
     }
   } catch (err) {
-    console.error('请求处理出错：', err)
-    if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+    // 业务主动抛的 HttpError 用它自带的状态码，其余一律 500
+    const status = err instanceof HttpError ? err.status : 500
+
+    if (status >= 500) {
+      console.error('请求处理出错：', err)
     }
-    res.end(JSON.stringify({ message: '服务器内部错误' }))
+
+    if (!res.headersSent) {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+    }
+    res.end(JSON.stringify({ message: status >= 500 ? '服务器内部错误' : err.message }))
   }
 })
 
