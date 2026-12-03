@@ -2,18 +2,29 @@
  * 数据库层
  *
  * 用的是 Node 24 自带的 node:sqlite 模块，不需要安装任何数据库软件，
- * 数据存在项目根目录的 inspection.db 文件里，删掉这个文件就等于清空数据。
+ * 数据存在项目根目录的 inspection.db 文件里。
+ *
+ * 想清空数据：先停掉服务（Ctrl+C），再删掉 inspection.db，然后重新启动。
+ * （Windows 上服务运行时文件被占用，是删不掉的）
  */
+const fs = require('node:fs')
 const path = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
 
-const DB_PATH = path.join(__dirname, '..', 'inspection.db')
+// 允许用环境变量指定数据库位置，主要给自动化测试用（每次跑测试用临时库）
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'inspection.db')
+
+// 是否首次启动：看文件存不存在，而不是看表里有没有数据。
+// 用「设备数为 0」判断的话，用户把演示数据删光后重启就会重复插种子数据，
+// 而且新设备 id 已经不是 1/2 了，种子记录会撞上外键约束直接崩溃。
+const isFirstRun = !fs.existsSync(DB_PATH)
+
 const db = new DatabaseSync(DB_PATH)
 
 // SQLite 默认不启用外键约束，ON DELETE CASCADE 不会生效，必须手动打开
 db.exec('PRAGMA foreign_keys = ON')
 
-// 启动时建表。IF NOT EXISTS 保证重复启动不会报错
+// 建表。IF NOT EXISTS 保证重复启动不会报错
 db.exec(`
   CREATE TABLE IF NOT EXISTS devices (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,16 +47,10 @@ db.exec(`
   );
 `)
 
-// 第一次启动时塞几条示例数据，打开页面就能看到效果
-const { total } = db.prepare('SELECT COUNT(*) AS total FROM devices').get()
-
-if (total === 0) {
-  const insert = db.prepare(`
-    INSERT INTO devices (name, ip, model, vlan, location, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `)
-
+// 首次启动塞几条示例数据，打开页面就能看到效果
+if (isFirstRun) {
   const now = new Date().toISOString()
+
   const seedDevices = [
     ['一号厂房3楼南网1', '10.0.0.11', 'S5500V3-28PS-SI', '3100', '一号厂房3楼弱电间', 'online'],
     ['一号厂房3楼北POE', '10.0.0.12', 'S5500V3-54PS-SI', '3100', '一号厂房3楼北弱电间', 'abnormal'],
@@ -54,16 +59,30 @@ if (total === 0) {
     ['机房核心交换机', '10.0.0.254', 'S7506', '3100', '主机房', 'online']
   ]
 
-  for (const row of seedDevices) {
-    insert.run(...row, now)
-  }
+  // 整段包在事务里：中途出错就全部回滚，不会留下半套数据
+  db.exec('BEGIN')
 
-  // 给第一台设备补两条巡检记录
-  const insertRecord = db.prepare(`
-    INSERT INTO records (device_id, result, note, created_at) VALUES (?, ?, ?, ?)
-  `)
-  insertRecord.run(1, 'normal', '端口状态正常，风扇无异响', now)
-  insertRecord.run(2, 'abnormal', 'GE1/0/12 端口指示灯异常，待更换模块', now)
+  try {
+    const insertDevice = db.prepare(`
+      INSERT INTO devices (name, ip, model, vlan, location, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `)
+
+    // 用真实返回的自增 id，不能写死 1 和 2
+    const ids = seedDevices.map(row => Number(insertDevice.run(...row, now).lastInsertRowid))
+
+    const insertRecord = db.prepare(`
+      INSERT INTO records (device_id, result, note, created_at) VALUES (?, ?, ?, ?)
+    `)
+
+    insertRecord.run(ids[0], 'normal', '端口状态正常，风扇无异响', now)
+    insertRecord.run(ids[1], 'abnormal', 'GE1/0/12 端口指示灯异常，待更换模块', now)
+
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
 }
 
 module.exports = db

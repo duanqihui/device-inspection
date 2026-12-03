@@ -64,6 +64,7 @@ function renderStats(stats) {
   document.getElementById('stat-total').textContent = stats.total
   document.getElementById('stat-online').textContent = stats.online
   document.getElementById('stat-abnormal').textContent = stats.abnormal
+  document.getElementById('stat-offline').textContent = stats.offline
 }
 
 function renderDevices(list) {
@@ -83,7 +84,7 @@ function renderDevices(list) {
         <td>${escapeHtml(item.model)}</td>
         <td>${escapeHtml(item.vlan)}</td>
         <td>${escapeHtml(item.location)}</td>
-        <td><span class="tag tag-${escapeHtml(item.status)}">${STATUS_TEXT[item.status] || item.status}</span></td>
+        <td><span class="tag tag-${escapeHtml(item.status)}">${escapeHtml(STATUS_TEXT[item.status] || item.status)}</span></td>
         <td class="actions">
           <button data-action="detail" data-id="${item.id}">详情</button>
           <button data-action="edit" data-id="${item.id}">编辑</button>
@@ -106,7 +107,7 @@ function renderRecords(records) {
     .map(
       record => `
       <li>
-        <span class="tag tag-${record.result === 'normal' ? 'online' : 'abnormal'}">${RESULT_TEXT[record.result] || record.result}</span>
+        <span class="tag tag-${record.result === 'normal' ? 'online' : 'abnormal'}">${escapeHtml(RESULT_TEXT[record.result] || record.result)}</span>
         ${escapeHtml(record.note) || '—'}
         <span class="time">${new Date(record.created_at).toLocaleString('zh-CN')}</span>
       </li>`
@@ -183,10 +184,15 @@ async function openDetail(id) {
       <dt>型号</dt><dd>${escapeHtml(item.model) || '—'}</dd>
       <dt>VLAN</dt><dd>${escapeHtml(item.vlan) || '—'}</dd>
       <dt>位置</dt><dd>${escapeHtml(item.location) || '—'}</dd>
-      <dt>状态</dt><dd><span class="tag tag-${escapeHtml(item.status)}">${STATUS_TEXT[item.status] || item.status}</span></dd>
+      <dt>状态</dt><dd><span class="tag tag-${escapeHtml(item.status)}">${escapeHtml(STATUS_TEXT[item.status] || item.status)}</span></dd>
     `
 
-    renderRecords(await api.listRecords(id))
+    const records = await api.listRecords(id)
+
+    // 请求期间如果又点了别的设备，这次结果已经过期，不要再渲染
+    if (state.currentDeviceId !== id) return
+
+    renderRecords(records)
     document.getElementById('detail').classList.remove('hidden')
   } catch (err) {
     alert('打开详情失败：' + err.message)

@@ -46,6 +46,10 @@ body {
   color: #fb923c;
 }
 
+.stats b.off {
+  color: #8b95a6;
+}
+
 /* ===== 主体 ===== */
 main {
   padding: 20px 28px 60px;

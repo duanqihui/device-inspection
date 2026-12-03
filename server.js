@@ -11,6 +11,15 @@ const { HttpError } = require('./src/errors')
 
 const PORT = process.env.PORT || 3000
 
+// 只监听本机回环地址。默认 listen(PORT) 会绑到 0.0.0.0，
+// 同网段的其他机器也能访问，而这种本地小工具没有任何鉴权
+const HOST = process.env.HOST || '127.0.0.1'
+
+function isJsonRequest(req) {
+  const type = req.headers['content-type'] || ''
+  return type.toLowerCase().includes('application/json')
+}
+
 const server = http.createServer(async (req, res) => {
   // 开发阶段允许跨域，方便前端单独调试
   res.setHeader('Access-Control-Allow-Origin', '*')
@@ -37,6 +46,12 @@ const server = http.createServer(async (req, res) => {
 
     // 路径以 /api/ 开头走接口逻辑，否则当成静态文件
     if (url.pathname.startsWith('/api/')) {
+      // 只接受 JSON 请求体。不校验的话，text/plain 属于 CORS 简单请求、
+      // 不触发预检，浏览器里任意页面都能往本地接口写数据
+      if ((req.method === 'POST' || req.method === 'PUT') && !isJsonRequest(req)) {
+        throw new HttpError(415, '请求体必须是 application/json')
+      }
+
       await handleApi(req, res, url)
     } else {
       await serveStatic(res, url.pathname)
@@ -56,6 +71,6 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-server.listen(PORT, () => {
-  console.log(`服务已启动：http://localhost:${PORT}`)
+server.listen(PORT, HOST, () => {
+  console.log(`服务已启动：http://${HOST}:${PORT}`)
 })

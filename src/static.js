@@ -25,10 +25,13 @@ async function serveStatic(res, pathname) {
   const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '')
   const filePath = path.join(PUBLIC_DIR, relative)
 
-  // 防止 ../ 之类的路径读到 public 目录之外的文件
-  if (!filePath.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403)
-    res.end('Forbidden')
+  // 防路径穿越：判断路径是否还在 public 目录内部。
+  // 不能用 filePath.startsWith(PUBLIC_DIR) —— 那是字符串前缀比较，
+  // 同级的 public-other 目录也能通过，得用 path.relative 判断层级
+  const rel = path.relative(PUBLIC_DIR, filePath)
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end('403 禁止访问')
     return
   }
 
