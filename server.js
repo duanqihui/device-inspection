@@ -11,8 +11,7 @@ const { HttpError } = require('./src/errors')
 
 const PORT = process.env.PORT || 3000
 
-// 只监听本机回环地址。默认 listen(PORT) 会绑到 0.0.0.0，
-// 同网段的其他机器也能访问，而这种本地小工具没有任何鉴权
+// 只让本机访问
 const HOST = process.env.HOST || '127.0.0.1'
 
 function isJsonRequest(req) {
@@ -34,9 +33,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    // new URL 必须放在 try 里：Host 头是客户端可控的，
-    // 传一个畸形 Host（比如 "exa mple"）会让 URL 解析抛错，
-    // 没被捕获的话整个进程直接崩掉。
+    // 解析请求地址，格式不对就返回 400
     let url
     try {
       url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
@@ -46,8 +43,7 @@ const server = http.createServer(async (req, res) => {
 
     // 路径以 /api/ 开头走接口逻辑，否则当成静态文件
     if (url.pathname.startsWith('/api/')) {
-      // 只接受 JSON 请求体。不校验的话，text/plain 属于 CORS 简单请求、
-      // 不触发预检，浏览器里任意页面都能往本地接口写数据
+      // 只收 JSON 格式的请求体
       if ((req.method === 'POST' || req.method === 'PUT') && !isJsonRequest(req)) {
         throw new HttpError(415, '请求体必须是 application/json')
       }

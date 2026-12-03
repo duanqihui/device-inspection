@@ -117,7 +117,7 @@ function renderRecords(records) {
 
 /* ================= 数据加载 ================= */
 
-// 请求序号：用来丢弃过期的响应，防止先发的慢请求覆盖后发的快请求
+// 请求序号，用来丢掉过期的响应
 let loadSeq = 0
 
 async function loadAll() {
@@ -201,7 +201,7 @@ async function openDetail(id) {
 
 /* ================= 事件绑定 ================= */
 
-// 搜索：输入时查询，但加 300ms 防抖，避免每敲一个字就发一次请求
+// 输入后等 300ms 再查，别每敲一个字就发一次
 let searchTimer = null
 document.getElementById('keyword').addEventListener('input', () => {
   clearTimeout(searchTimer)

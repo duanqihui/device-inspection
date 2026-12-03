@@ -14,14 +14,12 @@ const { DatabaseSync } = require('node:sqlite')
 // 允许用环境变量指定数据库位置，主要给自动化测试用（每次跑测试用临时库）
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'inspection.db')
 
-// 是否首次启动：看文件存不存在，而不是看表里有没有数据。
-// 用「设备数为 0」判断的话，用户把演示数据删光后重启就会重复插种子数据，
-// 而且新设备 id 已经不是 1/2 了，种子记录会撞上外键约束直接崩溃。
+// 第一次启动的话，数据库文件还不存在
 const isFirstRun = !fs.existsSync(DB_PATH)
 
 const db = new DatabaseSync(DB_PATH)
 
-// SQLite 默认不启用外键约束，ON DELETE CASCADE 不会生效，必须手动打开
+// 打开外键约束（SQLite 默认是关的）
 db.exec('PRAGMA foreign_keys = ON')
 
 // 建表。IF NOT EXISTS 保证重复启动不会报错
@@ -59,7 +57,7 @@ if (isFirstRun) {
     ['机房核心交换机', '10.0.0.254', 'S7506', '3100', '主机房', 'online']
   ]
 
-  // 整段包在事务里：中途出错就全部回滚，不会留下半套数据
+  // 用事务，出错就整个回滚
   db.exec('BEGIN')
 
   try {
@@ -68,7 +66,7 @@ if (isFirstRun) {
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `)
 
-    // 用真实返回的自增 id，不能写死 1 和 2
+    // 用真实返回的 id，别写死 1 和 2
     const ids = seedDevices.map(row => Number(insertDevice.run(...row, now).lastInsertRowid))
 
     const insertRecord = db.prepare(`

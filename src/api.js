@@ -10,11 +10,10 @@ const net = require('node:net')
 const db = require('./db')
 const { HttpError } = require('./errors')
 
-// 请求体上限 100KB。不设上限的话，别人发一个超大 body 就能把内存吃满
+// 请求体最大 100KB
 const MAX_BODY_SIZE = 100 * 1024
 
-// 状态只允许这三个值。不白名单校验的话，status 可以存进任意字符串，
-// 前端渲染时就会变成存储型 XSS
+// 状态只能是这三个值
 const VALID_STATUS = new Set(['online', 'abnormal', 'offline'])
 
 /* ========== 一、工具函数 ========== */
@@ -44,8 +43,7 @@ function readJsonBody(req) {
       if (size > MAX_BODY_SIZE) {
         tooLarge = true
         chunks.length = 0
-        // 注意：这里不能立刻 req.destroy()，否则 socket 被提前关掉，
-        // 413 响应就发不出去，客户端只会看到连接被重置
+        // 超了就不再收了
         reject(new HttpError(413, '请求体过大'))
         return
       }
@@ -65,8 +63,7 @@ function readJsonBody(req) {
         return reject(new HttpError(400, '请求体不是合法的 JSON'))
       }
 
-      // JSON.parse('null') / '[1,2]' / '"abc"' 都是合法 JSON，但不是我们要的对象。
-      // 不拦住的话，后面 body.name 会抛 TypeError，变成 500
+      // 解析出来不是对象就返回 400
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return reject(new HttpError(400, '请求体必须是 JSON 对象'))
       }
@@ -79,14 +76,12 @@ function readJsonBody(req) {
 }
 
 // 新增和修改都要校验，抽出来复用
-// requireStatus 为 true 时不允许省略 status（修改时必须显式传，
-// 否则没传的字段会被默认值覆盖，把 offline 静默改回 online）
+// requireStatus 为 true 时 status 必须传
 function validateDevice(body, { requireStatus = false } = {}) {
   if (!body.name || !String(body.name).trim()) return '设备名称不能为空'
   if (!body.ip || !String(body.ip).trim()) return 'IP 地址不能为空'
 
-  // 用 Node 内置的 net.isIP 校验，自动支持 IPv4 和 IPv6，
-  // 比自己写正则靠谱（正则容易放过 999.999.999.999，又会误杀 IPv6）
+  // 校验 IP 格式
   const ip = String(body.ip).trim()
   if (!net.isIP(ip)) return 'IP 地址格式不正确'
 
@@ -133,8 +128,7 @@ async function handleApi(req, res, url) {
 
 // GET /api/stats —— 顶部统计数字
 function getStats(req, res) {
-  // 三个状态分别计数。原来把 offline 也算进「异常」，
-  // 导致顶部显示异常 2 台、但按 abnormal 筛选只有 1 台，两个口径对不上
+  // 三个状态分别统计
   const row = db
     .prepare(`
       SELECT
@@ -223,8 +217,7 @@ async function updateDevice(req, res, { params }) {
   const error = validateDevice(body, { requireStatus: true })
   if (error) return sendJson(res, 400, { message: error })
 
-  // 不先查存在再更新：读取请求体是异步的，中间那段时间设备可能已经被别处删掉了，
-  // 先查后改会返回「已更新」但其实什么都没改。直接看 UPDATE 的影响行数更准
+  // 直接改，用影响的行数判断设备在不在
   const info = db.prepare(`
     UPDATE devices
     SET name = ?, ip = ?, model = ?, vlan = ?, location = ?, status = ?
@@ -260,7 +253,7 @@ function deleteDevice(req, res, { params }) {
 function listRecords(req, res, { params }) {
   const deviceId = Number(params[0])
 
-  // 设备不存在时返回 404，而不是给一个空数组装作"这台设备没有记录"
+  // 设备不存在就返回 404
   const device = db.prepare('SELECT id FROM devices WHERE id = ?').get(deviceId)
   if (!device) return sendJson(res, 404, { message: '设备不存在' })
 
@@ -285,7 +278,7 @@ async function createRecord(req, res, { params }) {
     .prepare('INSERT INTO records (device_id, result, note, created_at) VALUES (?, ?, ?, ?)')
     .run(deviceId, result, String(body.note || '').trim(), new Date().toISOString())
 
-  // 提交巡检结果时顺手同步设备状态，保证列表和记录不会互相矛盾
+  // 顺便把设备状态也改一下
   db.prepare('UPDATE devices SET status = ? WHERE id = ?').run(
     result === 'normal' ? 'online' : 'abnormal',
     deviceId

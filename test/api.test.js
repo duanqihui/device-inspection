@@ -112,7 +112,7 @@ test('筛选：abnormal 的数量要和统计接口对得上', async () => {
   const list = await (await call('/devices?status=abnormal')).json()
   const stats = await (await call('/stats')).json()
 
-  // 这条断言就是为了防住「顶部显示异常 2 台、筛选只有 1 台」的口径不一致
+  // 顺便确认统计和筛选出来的数量对得上
   assert.equal(list.length, stats.abnormal)
 })
 
