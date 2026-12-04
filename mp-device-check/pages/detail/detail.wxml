@@ -1,0 +1,48 @@
+<view class="empty" wx:if="{{loading}}">正在加载设备详情…</view>
+<view class="empty" wx:elif="{{error}}">{{error}}</view>
+<view wx:elif="{{device}}">
+  <view class="source-note" wx:if="{{source === 'mock'}}">当前为模拟数据。启动后端后才能提交巡检记录。</view>
+  <!-- 设备基本信息 -->
+  <view class="detail-card">
+    <view class="row">
+      <text class="k">设备名称</text>
+      <text class="v">{{device.name}}</text>
+    </view>
+    <view class="row">
+      <text class="k">管理 IP</text>
+      <text class="v">{{device.ip}}</text>
+    </view>
+    <view class="row">
+      <text class="k">型号</text>
+      <text class="v">{{device.model}}</text>
+    </view>
+    <view class="row">
+      <text class="k">VLAN</text>
+      <text class="v">{{device.vlan}}</text>
+    </view>
+    <view class="row">
+      <text class="k">位置</text>
+      <text class="v">{{device.location}}</text>
+    </view>
+    <view class="row">
+      <text class="k">状态</text>
+      <text class="tag tag-{{device.status}}">{{statusText[device.status]}}</text>
+    </view>
+  </view>
+
+  <!-- 巡检记录 -->
+  <view class="section-title">巡检记录（{{records.length}}）</view>
+
+  <view wx:for="{{records}}" wx:key="id" class="record-item">
+    <view class="rt">{{recordStatusText[item.status]}}</view>
+    <view class="rd">{{item.time}} · {{item.note}}</view>
+  </view>
+
+  <view class="empty" wx:if="{{records.length === 0}}">暂无巡检记录</view>
+
+  <!-- 提交巡检结果 -->
+  <view class="action">
+    <button class="btn btn-ok" disabled="{{submitting || source !== 'api'}}" data-status="ok" bindtap="onCheck">记录正常</button>
+    <button class="btn btn-bad" disabled="{{submitting || source !== 'api'}}" data-status="bad" bindtap="onCheck">记录异常</button>
+  </view>
+</view>

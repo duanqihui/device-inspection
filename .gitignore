@@ -1,7 +1,13 @@
-node_modules/
-inspection.db
-inspection.db-journal
+/inspect-php/data/
+/mp-device-check/project.private.config.json
+.php-runtime/
+.env
+.env.*
 *.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
 .DS_Store
-.idea/
 .vscode/
+.idea/

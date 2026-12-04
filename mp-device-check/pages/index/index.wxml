@@ -1,0 +1,49 @@
+<view class="source-note" wx:if="{{source === 'mock'}}">后端未连接 · 当前显示模拟数据</view>
+<view class="source-note" wx:elif="{{source === 'api'}}">已连接本地后端</view>
+
+<!-- 顶部统计 -->
+<view class="stat-row">
+  <view class="stat-card">
+    <text class="num">{{stats.total}}</text>
+    <text class="label">设备总数</text>
+  </view>
+  <view class="stat-card">
+    <text class="num num-online">{{stats.online}}</text>
+    <text class="label">在线</text>
+  </view>
+  <view class="stat-card">
+    <text class="num num-warn">{{stats.warn}}</text>
+    <text class="label">异常</text>
+  </view>
+</view>
+
+<!-- 搜索框 -->
+<view class="search-bar">
+  <input
+    class="search-input"
+    placeholder="搜索设备名称或 IP"
+    value="{{keyword}}"
+    bindinput="onSearch"
+    confirm-type="search"
+  />
+</view>
+
+<!-- 设备列表 -->
+<view class="list">
+  <view
+    class="list-item"
+    wx:for="{{list}}"
+    wx:key="id"
+    bindtap="goDetail"
+    data-id="{{item.id}}"
+  >
+    <view class="item-main">
+      <text class="item-name">{{item.name}}</text>
+      <text class="item-ip">{{item.ip}} · {{item.model}}</text>
+    </view>
+    <text class="tag tag-{{item.status}}">{{statusText[item.status]}}</text>
+  </view>
+
+  <view class="empty" wx:if="{{loading && list.length === 0}}">正在加载设备…</view>
+  <view class="empty" wx:elif="{{list.length === 0}}">没有匹配的设备</view>
+</view>
