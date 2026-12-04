@@ -1,3 +1,6 @@
+/node_modules/
+/dist/
+/server/data/
 /inspect-php/data/
 /mp-device-check/project.private.config.json
 .php-runtime/

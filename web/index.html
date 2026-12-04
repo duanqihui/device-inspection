@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设备巡检</title>
+</head>
+<body>
+  <main>
+    <header><h1>设备巡检</h1><p id="summary" aria-live="polite"></p></header>
+    <div class="workspace">
+      <section aria-labelledby="devices-title">
+        <h2 id="devices-title">设备台账</h2>
+        <label for="search">搜索设备</label>
+        <input id="search" type="search" placeholder="输入名称或 IP">
+        <ul id="devices"></ul>
+      </section>
+      <section id="detail" aria-label="设备详情"></section>
+    </div>
+    <p id="feedback" role="status"></p>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
